@@ -1,0 +1,12 @@
+/*/사진/
+/*/라벨링.csv
+/final_project_instructions.pdf
+/template-aidl-final-exam-main.zip
+/dataset/
+/artifacts/
+/.venv*/
+.DS_Store
+__pycache__/
+*.pyc
+submission.tar.gz
+predictions.csv

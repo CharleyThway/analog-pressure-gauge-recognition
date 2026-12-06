@@ -1,0 +1,2 @@
+# 제출 이미지에 설치할 패키지 (Dockerfile 이 pip install -r 로 설치). 뼈대 predict.py 는 표준 라이브러리만 쓴다.
+# 예) numpy, pillow, opencv-python-headless, onnxruntime
