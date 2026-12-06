@@ -1,0 +1,14 @@
+image_a,image_b,evidence
+SOTA_AIDL_0005.jpg,SOTA_AIDL_0281.jpg,Same instrument and background with a different image aspect ratio
+SOTA_AIDL_0015.jpg,SOTA_AIDL_0289.jpg,Matching dual-scale face and white wall-mount fitting from a different framing
+SOTA_AIDL_0026.jpg,SOTA_AIDL_0029.jpg,Same 0-to-10 bar dial layout and markings on similar industrial instruments
+SOTA_AIDL_0028.jpg,SOTA_AIDL_0032.jpg,Related 0-to-10 bar color-zone dial design in the same installation series
+SOTA_AIDL_0029.jpg,SOTA_AIDL_0033.jpg,Matching 0-to-10 bar face typography and markings
+SOTA_AIDL_0030.jpg,SOTA_AIDL_0039.jpg,Matching 0-to-6 bar face and scale printing photographed with different pipework
+SOTA_AIDL_0032.jpg,SOTA_AIDL_0037.jpg,Related color-zone dial design and capture context
+SOTA_AIDL_0039.jpg,SOTA_AIDL_0040.jpg,Similar face printing and industrial setting with a different distance and angle
+SOTA_AIDL_0042.jpg,SOTA_AIDL_0044.jpg,Near-identical dial layout and graduation values with different units
+SOTA_AIDL_0043.jpg,SOTA_AIDL_0045.jpg,Shared dial typography and needle design with different graduations
+SOTA_AIDL_0226.jpg,SOTA_AIDL_0327.jpg,Matching WIKA dual-scale visual design with a different bezel and span
+SOTA_AIDL_0228.jpg,SOTA_AIDL_0272.jpg,Close crop of the same weathered gauge and outdoor installation
+SOTA_AIDL_0232.jpg,SOTA_AIDL_0264.jpg,Same floor markings and framing in a paired acquisition of two gauges

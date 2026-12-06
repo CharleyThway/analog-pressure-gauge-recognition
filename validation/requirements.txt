@@ -1,0 +1,3 @@
+# Public dataset audit only. The scorer and benchmark runner use the standard library.
+numpy==2.3.5
+Pillow==13.0.0
