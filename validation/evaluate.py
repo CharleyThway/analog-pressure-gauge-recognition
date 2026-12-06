@@ -182,7 +182,7 @@ def main():
     parser.add_argument("--repeat", type=int, default=1, help="Number of fresh processes for --baseline or --run")
     parser.add_argument("--trace", type=Path, help="Optional stage timing and failure categories in JSONL")
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--baseline", action="store_true", help="Run the template predictor as-is")
+    source.add_argument("--baseline", action="store_true", help="Run the Phase 0 constant reference")
     source.add_argument("--predictions", type=Path)
     source.add_argument("--run", nargs=argparse.REMAINDER, help="Predictor command, after all other options")
     args = parser.parse_args()
@@ -199,12 +199,11 @@ def main():
     }
     if not labels:
         parser.error(f"No labels for split {args.split}")
-    trace = read_trace(args.trace, labels)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     if any(args.out_dir.iterdir()):
         parser.error("Choose an empty output directory")
 
-    command = [sys.executable, str(TEMPLATE / "predict.py")] if args.baseline else args.run
+    command = [sys.executable, str(TEMPLATE / "predict.py"), "--constant"] if args.baseline else args.run
     if args.predictions is None:
         files = image_paths(args.images, all_labels)
         inputs = {name: files[name] for name in labels}
@@ -226,6 +225,7 @@ def main():
             score_cmd += ["--seconds", str(seconds)]
         official = subprocess.run(score_cmd, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
+    trace = read_trace(args.trace, labels)
     rows, report = diagnostics(labels, predicted, membership, trace)
     report.update({
         "split": args.split,

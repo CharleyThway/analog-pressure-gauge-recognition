@@ -1,50 +1,72 @@
 #!/usr/bin/env python
-"""제출 진입점: INPUT_DIR 의 사진을 모두 읽어 OUTPUT_CSV 에 최솟값, 최댓값, 현재값(Pa)을 쓴다.
-
-    INPUT_DIR=아날로그계기/사진 OUTPUT_CSV=predictions.csv python predict.py
-
-채점 서버는 Docker 컨테이너 안에서 INPUT_DIR=/data/images, OUTPUT_CSV=/out/predictions.csv 로 이 파일을 실행한다
-(Dockerfile 의 CMD). 지금은 형식만 맞춘 뼈대라서 모든 사진에 같은 기본값을 쓴다. read_gauge() 를 직접 구현하세요.
-언어 · 라이브러리는 자유이며, 이 파일을 다른 프로그램으로 바꿔도 된다 (Dockerfile 의 CMD 만 맞추면 됨).
-
-출력 형식 (사진마다 한 줄, 읽지 못한 사진도 반드시 한 줄):
-    filename,min_pa,max_pa,value_pa
-"""
+"""Write one gauge-pressure CSV row per input image, including read failures."""
+import argparse
+from collections import Counter
+from contextlib import ExitStack
 import csv
+import json
+import math
 import os
-import sys
-import time
 from pathlib import Path
+import sys
+from time import perf_counter
 
-DEFAULT = (0.0, 1_000_000.0, 0.0)          # 가장 흔한 범위 (0~10 bar) 의 0
-
-
-def read_gauge(path: Path) -> tuple[float, float, float]:
-    """사진 한 장 -> (최솟값, 최댓값, 현재값), 단위 Pa (게이지압). 여기를 구현한다."""
-    return DEFAULT
+DEFAULT = (0.0, 1_000_000.0, 0.0)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--constant", action="store_true", help="Run the original Phase 0 constant reference")
+    args = parser.parse_args()
     source = Path(os.environ.get("INPUT_DIR", "/data/images"))
     output = Path(os.environ.get("OUTPUT_CSV", "/out/predictions.csv"))
     files = sorted(p for p in source.iterdir() if p.is_file())
     output.parent.mkdir(parents=True, exist_ok=True)
-    started = time.time()
-    # 사진마다 바로 한 줄씩 쓴다: 채점 서버가 실행 중에도 이 파일로 중간 정확도를 보여 준다
-    with open(output, "w", newline="", encoding="utf-8") as handle:
+    started = perf_counter()
+    reader = None
+    if not args.constant and files:
+        from gauge_reader import GaugeReader
+
+        default_models = Path(__file__).resolve().parent / "models"
+        models = Path(os.environ.get("GAUGE_MODEL_DIR", default_models))
+        threads = max(1, min(4, int(os.environ.get("GAUGE_THREADS", "4"))))
+        reader = GaugeReader(models, threads)
+        print(f"Loaded pretrained graphs in {perf_counter() - started:.3f}s ({threads} CPU threads)", flush=True)
+
+    overlay_dir = os.environ.get("GAUGE_OVERLAY_DIR")
+    if overlay_dir:
+        Path(overlay_dir).mkdir(parents=True, exist_ok=True)
+    trace_path = os.environ.get("GAUGE_TRACE")
+    if trace_path:
+        Path(trace_path).parent.mkdir(parents=True, exist_ok=True)
+    statuses = Counter()
+    with ExitStack() as stack:
+        handle = stack.enter_context(output.open("w", newline="", encoding="utf-8"))
+        trace_file = stack.enter_context(Path(trace_path).open("w", encoding="utf-8")) if trace_path else None
         writer = csv.writer(handle)
         writer.writerow(["filename", "min_pa", "max_pa", "value_pa"])
         for k, path in enumerate(files, 1):
+            trace = {"filename": path.name, "stages_ms": {}, "status": "constant"}
+            overlay = Path(overlay_dir) / f"{path.name}.png" if overlay_dir else None
             try:
-                low, high, value = read_gauge(path)
-            except Exception as error:          # noqa: BLE001 — 한 장이 실패해도 나머지는 계속
+                values = reader.read(path, trace, overlay) if reader else DEFAULT
+                low, high, value = values
+                if not all(map(math.isfinite, values)) or not low <= value <= high or low == high:
+                    raise ValueError("invalid pressure triplet")
+            except Exception as error:
                 print(f"{path.name}: {type(error).__name__}: {error}", file=sys.stderr)
-                low, high, value = DEFAULT
-            writer.writerow([path.name, f"{low:.10g}", f"{high:.10g}", f"{value:.10g}"])
+                values = DEFAULT
+                trace.update(status="error", error_category=trace.get("error_category") or "other", error=str(error))
+            tick = perf_counter()
+            writer.writerow([path.name, *(f"{value:.10g}" for value in values)])
             handle.flush()
-            if k % 10 == 0 or k == len(files):  # "처리한 수/전체" 줄: 제출 페이지가 진행률로 읽는다
-                print(f"{k}/{len(files)}  {time.time() - started:.0f}s", flush=True)
-    print(f"{len(files)}장, {time.time() - started:.1f}초 -> {output}")
+            trace["stages_ms"]["csv"] = (perf_counter() - tick) * 1000
+            statuses[trace["status"]] += 1
+            if trace_file:
+                trace_file.write(json.dumps({**trace, "values_pa": values}, ensure_ascii=False) + "\n")
+            if k % 10 == 0 or k == len(files):
+                print(f"{k}/{len(files)}  {perf_counter() - started:.0f}s", flush=True)
+    print(f"{len(files)}장, {perf_counter() - started:.2f}초 -> {output} ({dict(statuses)})")
 
 
 if __name__ == "__main__":

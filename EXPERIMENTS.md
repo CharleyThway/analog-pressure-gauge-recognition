@@ -125,3 +125,60 @@ To reproduce one graph test, install `numpy==2.3.5` and `onnxruntime==1.23.2` in
 ```sh
 python validation/probe_onnx.py /path/to/best.onnx --shape 1 3 640 640 --threads 4
 ```
+
+## 2026-12-06 — Phase 1 pretrained reader
+
+### Component selection and pilot
+
+Started with the pinned MV2NPP v5b ONNX detector and pose model. It locates the gauge and returns the pivot, tip, start, end, and three scale-arc landmarks in one CPU pass. The ETH YOLOv8n detector and needle segmentation checkpoints are present and hash-verified. They remain comparison candidates because the available downloads are PyTorch checkpoints, and a separate needle model would add a second graph. The ETH notch model also requires its DINOv2 backbone. This run uses the published PP-OCRv6 Tiny detector and recognizer with the pinned recognition alphabet. Build-time provisioning verifies the graph and vocabulary hashes. The project uses the pose landmarks as its needle estimate. [Pose model](https://huggingface.co/uhyon/mv2npp-gauge-pose), [ETH checkpoints](https://github.com/ethz-asl/analog_gauge_reader/tree/main/models), [Tiny OCR detector](https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx), [Tiny OCR recognizer](https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx)
+
+The fixed pilot used dev image suffixes `0002, 0005, 0017, 0034, 0038, 0043, 0046, 0048, 0086, 0097, 0180, 0205, 0227, 0310, 0441`. The scenes cover clean, distant, strongly angled, dual-ring, negative-range, and partially occluded instruments. The reader applies EXIF orientation, inverses pose letterboxing, and crops from the original-resolution image. An affine fit estimates scale position, with image-space angles as a fallback. It fits an angular scale to consistent numbers and converts the same numeric ring to gauge pressure in Pa. If the OCR evidence is weak, it retries once on a straightened crop.
+
+| Pilot | All three within 5% | Valid CSV coverage | Read states |
+|---|---:|---:|---|
+| Initial native crop and unit by confidence | 7/15 | 15/15 | 8 calibrated, 5 unit fallback, 2 range fallback |
+| Cross-ring unit check, OCR aliases, and one straightened-crop retry | 11/15 | 15/15 | 11 calibrated, 3 unit fallback, 1 range fallback |
+
+The initial pilot paired the 145 psi scale of 0034 with `bar` and the 230 psi scale of 0046 with `MPa`. Comparing recognized numbers on both rings after conversion brought both into tolerance. The straightened retry recovered enough scale numbers for 0205, and an OCR alias resolved the water-column unit on 0310. Remaining pilot failures include a kgf/cm² label paired with PSI-scale numbers on 0002 and unreadable or misread units on 0180 and 0441. The local `artifacts/phase1-review/phase1-pilot.jpg` shows needle lines, pose landmarks, OCR boxes, and labelled and predicted values. Both pilot sets of overlays and traces are retained locally. The pilot belongs to dev. Holdout still serves as the separate evaluation of a later frozen model.
+
+### Frozen dev accuracy and coverage
+
+The original `score.py` measured **66/105 (62.86%)** with the 5% rule on macOS and offline ARM64 Docker. Both CSVs had 105 expected rows, 4,542 bytes, and zero missing, invalid, unknown, or duplicate rows. The Phase 0 command still reproduces the constant baseline at 1/105 (0.95%) on these same images.
+
+| Output | Within 2% | Within 5% | Median absolute full-scale error on Mac |
+|---|---:|---:|---:|
+| `min_pa` | 84/105 (80.0%) | 89/105 (84.8%) | 0.00% |
+| `max_pa` | 69/105 (65.7%) | 74/105 (70.5%) | 0.03% |
+| `value_pa` | 60/105 (57.1%) | 77/105 (73.3%) | 1.44% |
+
+The reader found a pose and usable needle geometry for 105/105 images. It used OCR-backed unit and range calibration for **77/105 (73.3%)**, inferred a unit on 23, and used a range fallback on five. There were 49 OCR retries. A calibrated status describes available evidence. Among the 39 official misses, the trace recorded a unit fallback on 12 and range fallback on two. The other 25 need visual attribution. One of six positive-minimum images passed, and the only fully negative range missed. These are the next cases to review before changing the model architecture.
+
+The macOS and Linux CSVs differ numerically in 90 current readings. Both platforms produced identical minima and maxima. The largest current-value difference was 2.68 Pa and the largest difference relative to the corresponding labelled span was 0.00012%. Both platforms scored the same 66 images as correct.
+
+### Measured latency and packaging
+
+| Run | Total for 105 | Mean per image | Startup through graph load |
+|---|---:|---:|---:|
+| Mac M4 Pro, Python 3.12.14, four ORT threads | 13.62 s | 129.7 ms | 0.296 s |
+| OrbStack ARM64 with grader limits, four ORT threads | 18.22 s | 173.6 ms | 0.305 s |
+
+The total run time includes startup, JPEG decoding, calibration, and CSV output. The Mac total uses the validation wrapper's process duration. The ARM64 total uses Docker's container timestamps. An earlier Mac run of the same reader took 29.89 s, with 16.55 s through graph load on the first launch of the newly installed environment. The isolated repeat produced the same predictions. Per-stage figures below are from the isolated Mac and Docker traces. Retry stages were sampled only on 49 images. Both benchmarks wrote traces with overlays disabled.
+
+| Stage | Samples | Mac median / p95 (ms) | ARM64 VM median / p95 (ms) |
+|---|---:|---:|---:|
+| JPEG decode and EXIF | 105 | 3.67 / 9.00 | 3.74 / 9.85 |
+| Gauge detection and pose | 105 | 70.35 / 71.93 | 83.27 / 111.55 |
+| Crop | 105 | 0.018 / 0.022 | 0.021 / 0.026 |
+| Needle and scale geometry | 105 | 1.04 / 1.20 | 1.01 / 1.16 |
+| OCR detection | 105 | 20.70 / 21.79 | 31.40 / 34.31 |
+| OCR recognition | 105 | 13.36 / 22.51 | 21.30 / 39.21 |
+| Scale calibration | 105 | 0.21 / 0.41 | 0.24 / 0.44 |
+| Retry crop rectification | 49 | 1.18 / 1.34 | 1.45 / 1.62 |
+| Retry OCR detection | 49 | 21.00 / 21.46 | 32.70 / 33.73 |
+| Retry OCR recognition | 49 | 12.06 / 23.40 | 18.54 / 39.48 |
+| Retry scale calibration | 49 | 0.51 / 1.21 | 0.55 / 1.14 |
+| CSV row and flush | 105 | 0.049 / 0.056 | 0.068 / 0.094 |
+
+The Phase 1 ARM64 build installed runtime wheels and verified four public assets. The image ran with `--network none`, a read-only input mount, four CPUs, 8 GB RAM, and exit code 0. The original pack script produced a 23 KB archive in a scratch copy, and the extracted archive built successfully with the cached ARM64 base and asset layers. A Linux wheel inspection found all 329 ELF load segments aligned to 64 KB with congruent file and address offsets modulo 16 KB. Native Pi execution and sustained throughput still need a hardware run. A two-file test confirmed that a corrupt JPEG got a finite fallback row while the readable image still produced a calibrated row. Geometry and dual-scale unit regression tests passed.
+
+The official scorer output, stage traces, and machine-readable metrics are in `artifacts/phase1-dev/` and `artifacts/phase1-docker-v2/`. The metadata discrepancy between the pose model card's MIT tag and the ONNX graph's AGPL-3.0 notice remains relevant to redistribution. [Pose card](https://huggingface.co/uhyon/mv2npp-gauge-pose), [Ultralytics terms](https://www.ultralytics.com/license)

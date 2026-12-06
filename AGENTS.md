@@ -1,6 +1,6 @@
 # Analog pressure gauge project instructions
 
-The professor's `final_project_instructions.pdf` and the original `template-aidl-final-exam-main/README.md` and `scripts/` are the reference for the course contract. Read `PLAN.md` for the current phase and `EXPERIMENTS.md` for measured results. Phase 0 is the inspection, template baseline, and validation setup. Begin recognition changes when the user moves the project to Phase 1.
+The professor's `final_project_instructions.pdf` and the original `template-aidl-final-exam-main/README.md` and `scripts/` are the reference for the course contract. Read `PLAN.md` for the current phase and `EXPERIMENTS.md` for measured results. Follow the phase requested by the user.
 
 ## Evaluation and deployment
 

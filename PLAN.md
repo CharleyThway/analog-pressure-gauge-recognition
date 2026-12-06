@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Prioritize the official three-value pass rate on independent gauge groups. Phase 0 is complete through a Mac-hosted ARM64 offline smoke test. Native Pi results and the final grading announcement are open. Time estimates are focused engineering time and exclude course queue time.
+Prioritize the official three-value pass rate on independent gauge groups. Phase 1 is complete through frozen dev scoring and a Mac-hosted offline ARM64 run. Native Pi results and the final grading announcement are open. Time estimates are focused engineering time and exclude course queue time.
 
 ## Phase 0 — Reference and evaluation
 
@@ -10,9 +10,11 @@ Prioritize the official three-value pass rate on independent gauge groups. Phase
 
 ## Phase 1 — Working pretrained reader
 
-Budget 3–5 hours for an initial local result. Feed the released 640×640 pose graph a letterboxed EXIF-corrected image and invert the resize and padding. Choose a gauge from detection confidence, size, and local geometry. Retain the original-resolution crop for text. Use the pivot, tip, and arc points for a first angular reading. Pair them with PP-OCRv6 Tiny, a simple scale fit, and explicit gauge-pressure conversion. Log output and stage durations through the existing prediction entry point and validate all dev rows.
+- [x] Run the pinned MV2NPP pose and PP-OCRv6 Tiny graphs through the template entry point. Fit a scale to original-resolution crops and return finite Pa readings for every image.
+- [x] Review overlays on a 15-image dev pilot and fix dual-ring unit assignment and weak OCR on tilted dials.
+- [x] Score all 105 frozen dev images. Record CSV coverage, per-value accuracy, and stage latency on macOS and offline ARM64 Docker. Rebuild from an archive created by the course packer.
 
-Review a fixed dev sample covering tight crops, distant gauges, side views, dual scales, glare, and the visible stop pin. Annotate gauge box, pivot and tip, endpoints, and visible unit only where needed for attribution. Compare whole-gauge recall and needle error with ETH YOLOv8n detection and segmentation once the checkpoints are exported. Record model provenance and licensing before choosing submission assets. Try a low-cost geometric crop for centered round gauges as an independent fallback. The exit criterion is a fully valid CSV and the first official all-three and per-value scores on dev.
+Treat 66/105 (62.86%) as the Phase 1 dev reference. The pose graph supplies detection and needle landmarks in one pass. Compare ETH YOLOv8n detection and needle segmentation once there is an ARM64-compatible export or the error analysis shows a need for a separate needle fallback.
 
 ## Phase 2 — Unit and range accuracy
 
